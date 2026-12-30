@@ -1,3 +1,35 @@
+diff --git a/web/src/engine/platform/AppWindow.ts b/web/src/engine/platform/AppWindow.ts
+index 4557f05..66a1abc 100644
+--- a/web/src/engine/platform/AppWindow.ts
++++ b/web/src/engine/platform/AppWindow.ts
+@@ -3,7 +3,18 @@ import { PlatformInstanceActivator } from './PlatformInstanceActivator';
+ import NodeWebkitAppWindow from './nw/AppWindow';
+ import ElectronAppWindow from './electron/AppWindow';
+ import { GetLocale } from '../../i18n/Localization';
+-import type { IObservable } from '../Observable';
++import { Observable, type IObservable } from '../Observable';
++
++class BrowserAppWindow implements IAppWindow {
++    public async ShowSplash(): Promise<void> {}
++    public async HideSplash(): Promise<void> {}
++    public readonly HasControls = false;
++    public readonly Maximized: IObservable<boolean, IAppWindow> = new Observable(false, this);
++    public Minimize(): void {}
++    public Maximize(): void {}
++    public Restore(): void {}
++    public Close(): void {}
++}
+ 
+ export interface IAppWindow {
+     /**
+@@ -26,6 +37,7 @@ export function CreateAppWindow(splashURL: string): IAppWindow {
+     return new PlatformInstanceActivator<IAppWindow>()
+         .Configure(Runtime.NodeWebkit, () => new NodeWebkitAppWindow(nw.Window.get(), splashURL))
+         .Configure(Runtime.Electron, () => new ElectronAppWindow(splashURL))
++        .Configure(Runtime.Chrome, () => new BrowserAppWindow())
+         .Create();
+ }
+ 
 diff --git a/web/src/engine/platform/BloatGuard.ts b/web/src/engine/platform/BloatGuard.ts
 index c4810a0..47cd6c9 100644
 --- a/web/src/engine/platform/BloatGuard.ts
@@ -30,6 +62,60 @@ index 2122538..8535b0a 100644
          .Create();
      instance.Initialize(featureFlags);
  }
+diff --git a/web/src/engine/platform/RemoteBrowserWindow.ts b/web/src/engine/platform/RemoteBrowserWindow.ts
+index f605d70..1801987 100644
+--- a/web/src/engine/platform/RemoteBrowserWindow.ts
++++ b/web/src/engine/platform/RemoteBrowserWindow.ts
+@@ -1,9 +1,40 @@
+-import type { IObservable } from '../Observable';
++import { Observable, type IObservable } from '../Observable';
+ import { Runtime } from './PlatformInfo';
+ import { PlatformInstanceActivator } from './PlatformInstanceActivator';
+ import NodeWebkitRemoteBrowserWindow from './nw/RemoteBrowserWindow';
+ import ElectronRemoteBrowserWindow from './electron/RemoteBrowserWindow';
+ 
++class BrowserRemoteBrowserWindow implements IRemoteBrowserWindow {
++    private readonly domReady = new Observable<void, IRemoteBrowserWindow>(null, this);
++    public get DOMReady(): IObservable<void, IRemoteBrowserWindow> {
++        return this.domReady;
++    }
++
++    private readonly beforeWindowNavigate = new Observable<URL, IRemoteBrowserWindow>(null, this);
++    public get BeforeWindowNavigate(): IObservable<URL, IRemoteBrowserWindow> {
++        return this.beforeWindowNavigate;
++    }
++
++    private readonly beforeFrameNavigate = new Observable<URL, IRemoteBrowserWindow>(null, this);
++    public get BeforeFrameNavigate(): IObservable<URL, IRemoteBrowserWindow> {
++        return this.beforeFrameNavigate;
++    }
++
++    public async Open(): Promise<void> {
++        throw new Error('Opening remote browser windows is not supported on Android yet.');
++    }
++
++    public async Close(): Promise<void> {}
++    public async Show(): Promise<void> {}
++    public async Hide(): Promise<void> {}
++    public async ExecuteScript<T extends void | JSONElement>(): Promise<T> {
++        throw new Error('Executing scripts in remote browser windows is not supported on Android yet.');
++    }
++    public async SendDebugCommand<T extends void | JSONElement>(): Promise<T> {
++        throw new Error('Remote browser debugging is not supported on Android.');
++    }
++}
++
+ export interface IRemoteBrowserWindow {
+     get DOMReady(): IObservable<void, IRemoteBrowserWindow>;
+     get BeforeWindowNavigate(): IObservable<URL, IRemoteBrowserWindow>;
+@@ -27,5 +58,6 @@ export function CreateRemoteBrowserWindow(): IRemoteBrowserWindow {
+     return new PlatformInstanceActivator<IRemoteBrowserWindow>()
+         .Configure(Runtime.NodeWebkit, () => new NodeWebkitRemoteBrowserWindow())
+         .Configure(Runtime.Electron, () => new ElectronRemoteBrowserWindow())
++        .Configure(Runtime.Chrome, () => new BrowserRemoteBrowserWindow())
+         .Create();
+ }
+\ No newline at end of file
 diff --git a/web/src/engine/platform/RemoteProcedureCallContract.ts b/web/src/engine/platform/RemoteProcedureCallContract.ts
 index c598930..7b6323d 100644
 --- a/web/src/engine/platform/RemoteProcedureCallContract.ts

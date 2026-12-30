@@ -4,7 +4,7 @@ Prototype Android autonome pour piloter le moteur HakuNeko/HaruNeko depuis une i
 
 ## État du prototype
 
-L'interface web HakuNeko est intégrée comme sous-module et compilée dans l'APK. Le démarrage navigateur utilise le pont HTTP natif de Capacitor pour les requêtes sans restrictions CORS. Les sélecteurs de fichiers, les cookies spécifiques aux sites et les exports Android restent à valider et à adapter.
+L'interface web HakuNeko est intégrée comme sous-module et compilée dans l'APK. Le démarrage Chromium Android utilise les adaptateurs navigateur et le pont HTTP natif de Capacitor. Les sélecteurs de fichiers et les exports Android restent à adapter; les sites exigeant une fenêtre distante avec exécution de scripts ne sont pas encore pris en charge.
 
 ## Démarrage du socle
 

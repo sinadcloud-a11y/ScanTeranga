@@ -7,14 +7,16 @@
 - [x] Ajouter la configuration Capacitor Android.
 - [ ] Vérifier l'affichage sur un appareil ou émulateur Android.
 
-**Sortie attendue:** APK qui affiche l'interface HakuNeko en WebView. L'interface et l'adaptateur navigateur minimal sont intégrés; une validation sur appareil Android reste à faire.
+**Sortie attendue:** APK qui affiche l'interface HakuNeko en WebView. Le log du premier essai a révélé l'absence de l'adaptateur de fenêtre navigateur; l'adaptateur est maintenant ajouté et doit être vérifié avec un nouvel APK.
 
 ## Phase 2 - Réseau
 
 - [x] Activer le pont HTTP natif Capacitor.
-- [x] Adapter l'initialisation du moteur au runtime navigateur Android.
+- [x] Ajouter les adaptateurs de démarrage pour le runtime Chromium (fenêtre, RPC, Fetch et protection réseau).
 - [ ] Vérifier les cookies, headers, redirections et credentials sur un site réel.
 - [ ] Choisir et valider un plugin de test stable.
+
+L'ouverture de fenêtres navigateur distantes reste explicitement indisponible sur Android; certains plugins qui exécutent du JavaScript dans une page distante ne fonctionneront pas encore.
 
 **Sortie:** catalogue, chapitre et pages accessibles sans navigateur externe.
 
