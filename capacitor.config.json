@@ -1,8 +1,13 @@
 {
     "appId": "app.scanteranga.mobile",
     "appName": "ScanTeranga",
-    "webDir": "dist",
+    "webDir": "vendor/haruneko/web/build",
     "android": {
         "allowMixedContent": false
+    },
+    "plugins": {
+        "CapacitorHttp": {
+            "enabled": true
+        }
     }
 }

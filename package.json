@@ -4,12 +4,12 @@
     "private": true,
     "type": "module",
     "engines": {
-        "node": ">=22.0.0",
-        "npm": ">=10.0.0"
+        "node": ">=24.0.0",
+        "npm": ">=11.0.0"
     },
     "scripts": {
-        "build": "vite build",
-        "dev": "vite --host 0.0.0.0",
+        "build": "node scripts/build-haruneko.mjs",
+        "dev": "npm --prefix vendor/haruneko run serve:dev --workspace web",
         "android:sync": "npm run build && cap sync android",
         "android:open": "cap open android"
     },
@@ -18,8 +18,7 @@
         "@capacitor/core": "9.2.1"
     },
     "devDependencies": {
-        "@capacitor/cli": "9.2.1",
-        "vite": "7.3.8"
+        "@capacitor/cli": "9.2.1"
     },
     "allowScripts": {
         "esbuild": true

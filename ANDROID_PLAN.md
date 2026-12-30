@@ -2,20 +2,19 @@
 
 ## Phase 1 - Socle
 
-- [ ] Ajouter la workspace web existante au dépôt.
-- [x] Compiler une coquille de prototype comme assets statiques.
+- [x] Ajouter la workspace web existante au dépôt comme sous-module.
+- [x] Compiler l'interface HakuNeko comme assets statiques.
 - [x] Ajouter la configuration Capacitor Android.
 - [ ] Vérifier l'affichage sur un appareil ou émulateur Android.
 
-**Sortie attendue:** APK qui affiche l'interface HakuNeko en WebView. Le conteneur et l'écran d'accueil de prototype sont en place; l'interface HakuNeko et une validation Android restent à faire.
+**Sortie attendue:** APK qui affiche l'interface HakuNeko en WebView. L'interface et l'adaptateur navigateur minimal sont intégrés; une validation sur appareil Android reste à faire.
 
 ## Phase 2 - Réseau
 
-- Ajouter un plugin Capacitor HTTP natif.
-- Connecter les opérations `fetch` utilisées par les plugins.
-- Ajouter le stockage des cookies.
-- Ajouter les headers, redirections et modes credentials.
-- Sélectionner un plugin de test stable.
+- [x] Activer le pont HTTP natif Capacitor.
+- [x] Adapter l'initialisation du moteur au runtime navigateur Android.
+- [ ] Vérifier les cookies, headers, redirections et credentials sur un site réel.
+- [ ] Choisir et valider un plugin de test stable.
 
 **Sortie:** catalogue, chapitre et pages accessibles sans navigateur externe.
 
@@ -41,6 +40,6 @@
 - Ajouter les tests Android essentiels.
 - Générer une APK debug et une APK release.
 - Documenter le premier build.
-- Ajouter une CI Android.
+- [x] Ajouter une CI Android qui publie l'APK debug en artefact.
 
 **Sortie:** APK reconstructible depuis le dépôt.

@@ -1,0 +1,104 @@
+diff --git a/web/src/engine/platform/BloatGuard.ts b/web/src/engine/platform/BloatGuard.ts
+index c4810a0..47cd6c9 100644
+--- a/web/src/engine/platform/BloatGuard.ts
++++ b/web/src/engine/platform/BloatGuard.ts
+@@ -11,6 +11,7 @@ export function CreateBloatGuard(): IBloatGuard {
+     return new PlatformInstanceActivator<IBloatGuard>()
+         .Configure(Runtime.NodeWebkit, () => new NodeWebkitBloatGuard(patterns))
+         .Configure(Runtime.Electron, () => new ElectronBloatGuard(patterns))
++        .Configure(Runtime.Chrome, () => ({ Initialize: async () => {} }))
+         .Create();
+ }
+ 
+diff --git a/web/src/engine/platform/FetchProvider.ts b/web/src/engine/platform/FetchProvider.ts
+index 2122538..8535b0a 100644
+--- a/web/src/engine/platform/FetchProvider.ts
++++ b/web/src/engine/platform/FetchProvider.ts
+@@ -4,6 +4,7 @@ import { Runtime } from './PlatformInfo';
+ import { PlatformInstanceActivator } from './PlatformInstanceActivator';
+ import NodeWebkitFetchProvider from './nw/FetchProvider';
+ import ElectronFetchProvider from './electron/FetchProvider';
++import BrowserFetchProvider from './browser/FetchProvider';
+ 
+ let instance: FetchProvider;
+ 
+@@ -11,6 +12,7 @@ export function SetupFetchProvider(featureFlags: FeatureFlags) {
+     instance = new PlatformInstanceActivator<FetchProvider>()
+         .Configure(Runtime.NodeWebkit, () => new NodeWebkitFetchProvider())
+         .Configure(Runtime.Electron, () => new ElectronFetchProvider())
++        .Configure(Runtime.Chrome, () => new BrowserFetchProvider())
+         .Create();
+     instance.Initialize(featureFlags);
+ }
+diff --git a/web/src/engine/platform/RemoteProcedureCallContract.ts b/web/src/engine/platform/RemoteProcedureCallContract.ts
+index c598930..7b6323d 100644
+--- a/web/src/engine/platform/RemoteProcedureCallContract.ts
++++ b/web/src/engine/platform/RemoteProcedureCallContract.ts
+@@ -3,6 +3,12 @@ import { PlatformInstanceActivator } from './PlatformInstanceActivator';
+ import NodeWebkitRemoteProcedureCallContract from './nw/RemoteProcedureCallContract';
+ import ElectronRemoteProcedureCallContract from './electron/RemoteProcedureCallContract';
+ 
++class BrowserRemoteProcedureCallContract implements IRemoteProcedureCallContract {
++    public async LoadMediaContainerFromURL(url: string): Promise<void> {
++        globalThis.HakuNeko.PastedClipboardURL.Value = new URL(url);
++    }
++}
++
+ export interface IRemoteProcedureCallContract {
+     LoadMediaContainerFromURL(url: string): Promise<void>;
+ }
+@@ -11,5 +17,6 @@ export function CreateRemoteProcedureCallContract(): IRemoteProcedureCallContrac
+     return new PlatformInstanceActivator<IRemoteProcedureCallContract>()
+         .Configure(Runtime.NodeWebkit, () => new NodeWebkitRemoteProcedureCallContract())
+         .Configure(Runtime.Electron, () => new ElectronRemoteProcedureCallContract())
++        .Configure(Runtime.Chrome, () => new BrowserRemoteProcedureCallContract())
+         .Create();
+ }
+\ No newline at end of file
+diff --git a/web/src/engine/platform/RemoteProcedureCallManager.ts b/web/src/engine/platform/RemoteProcedureCallManager.ts
+index db326f4..e10e1f5 100644
+--- a/web/src/engine/platform/RemoteProcedureCallManager.ts
++++ b/web/src/engine/platform/RemoteProcedureCallManager.ts
+@@ -4,6 +4,11 @@ import { PlatformInstanceActivator } from './PlatformInstanceActivator';
+ import NodeWebkitRemoteProcedureCallManager from './nw/RemoteProcedureCallManager';
+ import ElectronRemoteProcedureCallManager from './electron/RemoteProcedureCallManager';
+ 
++class BrowserRemoteProcedureCallManager implements IRemoteProcedureCallManager {
++    public async Stop(): Promise<void> {}
++    public async Restart(): Promise<void> {}
++}
++
+ export interface IRemoteProcedureCallManager {
+     Stop(): Promise<void>;
+     Restart(port: number, secret: string): Promise<void>;
+@@ -13,5 +18,6 @@ export function CreateRemoteProcedureCallManager(settingsManager: SettingsManage
+     return new PlatformInstanceActivator<IRemoteProcedureCallManager>()
+         .Configure(Runtime.NodeWebkit, () => new NodeWebkitRemoteProcedureCallManager(settingsManager))
+         .Configure(Runtime.Electron, () => new ElectronRemoteProcedureCallManager(settingsManager))
++        .Configure(Runtime.Chrome, () => new BrowserRemoteProcedureCallManager())
+         .Create();
+ }
+\ No newline at end of file
+diff --git a/web/src/engine/platform/browser/FetchProvider.ts b/web/src/engine/platform/browser/FetchProvider.ts
+new file mode 100644
+index 0000000..e7fc470
+--- /dev/null
++++ b/web/src/engine/platform/browser/FetchProvider.ts
+@@ -0,0 +1,17 @@
++import { FetchProvider } from '../FetchProviderCommon';
++import { FetchConcealedRequest } from '../FetchConcealedRequest';
++import type { FeatureFlags } from '../../FeatureFlags';
++
++export default class BrowserFetchProvider extends FetchProvider {
++
++    public override Initialize(featureFlags: FeatureFlags): void {
++        super.Initialize(featureFlags);
++        if (globalThis.Request !== FetchConcealedRequest) {
++            globalThis.Request = FetchConcealedRequest;
++        }
++    }
++
++    public async Fetch(request: Request): Promise<Response> {
++        return this.FetchConcealed(request as FetchConcealedRequest, []);
++    }
++}

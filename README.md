@@ -4,16 +4,18 @@ Prototype Android autonome pour piloter le moteur HakuNeko/HaruNeko depuis une i
 
 ## État du prototype
 
-Le socle web et la configuration Capacitor sont en cours de mise en place. L'écran actuel confirme le démarrage du conteneur, mais ne propose pas encore le catalogue ni les téléchargements HakuNeko.
+L'interface web HakuNeko est intégrée comme sous-module et compilée dans l'APK. Le démarrage navigateur utilise le pont HTTP natif de Capacitor pour les requêtes sans restrictions CORS. Les sélecteurs de fichiers, les cookies spécifiques aux sites et les exports Android restent à valider et à adapter.
 
 ## Démarrage du socle
 
-Prérequis: Node.js 22+, npm 10+ et Android Studio/SDK installé.
+Prérequis: Node.js 24+, npm 11+ et Android Studio/SDK installé.
 
 ```sh
 npm install
 npm run android:sync
 ```
+
+Le build initialise le sous-module HakuNeko, installe ses dépendances web et compile l'interface. Les premières constructions nécessitent une connexion Internet.
 
 Pour ouvrir le projet Android dans Android Studio:
 
@@ -29,6 +31,8 @@ cd android
 ```
 
 L'APK est générée dans `android/app/build/outputs/apk/debug/`. Le build requiert le JDK supporté par Android Gradle Plugin et le SDK Android 37.
+
+Chaque push sur `main` déclenche aussi une compilation Android. L'APK debug est téléchargeable pendant 14 jours dans les artefacts du workflow GitHub Actions.
 
 ## Objectif
 
@@ -49,7 +53,7 @@ Le prototype sera construit autour de trois couches:
 2. **Pont natif Android:** plugin Capacitor pour les requêtes réseau, les cookies, les fichiers et les notifications.
 3. **Adaptateur moteur:** implémentation mobile des interfaces actuelles `FetchProvider`, `StorageController` et gestion des exports.
 
-La première étape utilise la compilation web de HakuNeko puis remplace uniquement les API navigateur inexistantes ou insuffisantes sur Android.
+La compilation web de HakuNeko est chargée depuis `vendor/haruneko/web/build`; les API navigateur Android insuffisantes seront remplacées progressivement.
 
 ## Portage détaillé
 
@@ -63,7 +67,7 @@ La première étape utilise la compilation web de HakuNeko puis remplace uniquem
 ### 2. WebView et empaquetage
 
 - Initialiser Capacitor;
-- intégrer `web/dist` dans le projet Android;
+- intégrer `vendor/haruneko/web/build` dans le projet Android;
 - configurer HTTPS, WebView, scripts et stockage;
 - gérer les orientations portrait/paysage;
 - fournir une application Android moderne avec écran de démarrage et icône.
