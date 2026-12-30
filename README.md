@@ -2,6 +2,34 @@
 
 Prototype Android autonome pour piloter le moteur HakuNeko/HaruNeko depuis une interface mobile.
 
+## État du prototype
+
+Le socle web et la configuration Capacitor sont en cours de mise en place. L'écran actuel confirme le démarrage du conteneur, mais ne propose pas encore le catalogue ni les téléchargements HakuNeko.
+
+## Démarrage du socle
+
+Prérequis: Node.js 22+, npm 10+ et Android Studio/SDK installé.
+
+```sh
+npm install
+npm run android:sync
+```
+
+Pour ouvrir le projet Android dans Android Studio:
+
+```sh
+npm run android:open
+```
+
+Pour construire l'APK debug sans Android Studio:
+
+```sh
+cd android
+./gradlew assembleDebug
+```
+
+L'APK est générée dans `android/app/build/outputs/apk/debug/`. Le build requiert le JDK supporté par Android Gradle Plugin et le SDK Android 37.
+
 ## Objectif
 
 Produire une application Android installable en APK qui embarque:

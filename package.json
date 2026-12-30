@@ -1,0 +1,27 @@
+{
+    "name": "scanteranga",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "engines": {
+        "node": ">=22.0.0",
+        "npm": ">=10.0.0"
+    },
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite --host 0.0.0.0",
+        "android:sync": "npm run build && cap sync android",
+        "android:open": "cap open android"
+    },
+    "dependencies": {
+        "@capacitor/android": "9.2.1",
+        "@capacitor/core": "9.2.1"
+    },
+    "devDependencies": {
+        "@capacitor/cli": "9.2.1",
+        "vite": "7.3.8"
+    },
+    "allowScripts": {
+        "esbuild": true
+    }
+}

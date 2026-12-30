@@ -1,0 +1,8 @@
+{
+    "appId": "app.scanteranga.mobile",
+    "appName": "ScanTeranga",
+    "webDir": "dist",
+    "android": {
+        "allowMixedContent": false
+    }
+}

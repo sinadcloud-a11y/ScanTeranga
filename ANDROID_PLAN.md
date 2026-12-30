@@ -2,12 +2,12 @@
 
 ## Phase 1 - Socle
 
-- Ajouter la workspace web existante au dépôt.
-- Compiler l'interface comme assets statiques.
-- Ajouter Capacitor Android.
-- Vérifier l'affichage sans modification du moteur.
+- [ ] Ajouter la workspace web existante au dépôt.
+- [x] Compiler une coquille de prototype comme assets statiques.
+- [x] Ajouter la configuration Capacitor Android.
+- [ ] Vérifier l'affichage sur un appareil ou émulateur Android.
 
-**Sortie:** APK qui affiche l'interface HakuNeko en WebView.
+**Sortie attendue:** APK qui affiche l'interface HakuNeko en WebView. Le conteneur et l'écran d'accueil de prototype sont en place; l'interface HakuNeko et une validation Android restent à faire.
 
 ## Phase 2 - Réseau
 
