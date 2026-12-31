@@ -41,6 +41,7 @@ L'ouverture de fenêtres navigateur distantes reste explicitement indisponible s
 
 ## Phase 5 - Publication interne
 
+- [x] Ajouter le logo ScanTeranga comme icône de l'application Android et la bannière du README.
 - Ajouter les tests Android essentiels.
 - Générer une APK debug et une APK release.
 - Documenter le premier build.

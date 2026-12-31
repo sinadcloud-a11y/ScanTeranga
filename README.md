@@ -1,5 +1,7 @@
 # ScanTeranga
 
+![ScanTeranga — Mobile Manga Engine](docs/images/scanteranga-banner.png)
+
 Prototype Android autonome pour piloter le moteur HakuNeko/HaruNeko depuis une interface mobile.
 
 ## État du prototype
