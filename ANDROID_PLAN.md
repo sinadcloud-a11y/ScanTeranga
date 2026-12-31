@@ -11,8 +11,9 @@
 
 ## Phase 2 - Réseau
 
-- [x] Activer le pont HTTP natif Capacitor.
+- [x] Activer le pont HTTP natif Capacitor et router les requêtes HTTP(S) distantes Android via CapacitorHttp.
 - [x] Ajouter les adaptateurs de démarrage pour le runtime Chromium (fenêtre, RPC, Fetch et protection réseau).
+- [x] Remonter les erreurs d'ouverture de fenêtre distante au lieu de laisser la promesse suspendue.
 - [ ] Vérifier les cookies, headers, redirections et credentials sur un site réel.
 - [ ] Choisir et valider un plugin de test stable.
 
@@ -22,10 +23,11 @@ L'ouverture de fenêtres navigateur distantes reste explicitement indisponible s
 
 ## Phase 3 - Fichiers
 
-- Ajouter un pont SAF/MediaStore.
-- Remplacer les sélecteurs de fichiers navigateur.
-- Adapter les paramètres de dossier média.
-- Implémenter le téléchargement d'un chapitre.
+- [x] Ajouter la sélection du dossier de sortie avec le Storage Access Framework Android.
+- [x] Écrire les fichiers d'export en flux vers le dossier SAF choisi.
+- [x] Persister la référence du dossier Android dans les réglages.
+- [ ] Implémenter et vérifier le téléchargement complet d'un chapitre sur Android.
+- [ ] Vérifier la sélection et l'écriture sur un appareil Android.
 
 **Sortie:** une page ou un chapitre enregistré sur Android.
 
@@ -43,5 +45,7 @@ L'ouverture de fenêtres navigateur distantes reste explicitement indisponible s
 - Générer une APK debug et une APK release.
 - Documenter le premier build.
 - [x] Ajouter une CI Android qui publie l'APK debug en artefact.
+
+Le build Gradle n'a pas été exécuté pour cette mise à jour; la compilation et les essais sur appareil sont à faire côté développeur avec le SDK Android disponible.
 
 **Sortie:** APK reconstructible depuis le dépôt.

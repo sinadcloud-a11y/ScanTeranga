@@ -1,3 +1,228 @@
+diff --git a/web/src/engine/InteractiveFileContentProvider.ts b/web/src/engine/InteractiveFileContentProvider.ts
+index b8fcbb5..384abde 100644
+--- a/web/src/engine/InteractiveFileContentProvider.ts
++++ b/web/src/engine/InteractiveFileContentProvider.ts
+@@ -1,7 +1,11 @@
++import { AndroidDirectoryHandle, IsAndroidRuntime } from './platform/browser/AndroidDirectoryHandle';
++import type { MediaDirectoryHandle } from './SettingsManager';
++
+ export class InteractiveFileContentProvider {
+ 
+-    public IsAbortError(error: Error): boolean {
+-        return error instanceof DOMException && error.name === 'AbortError';
++    public IsAbortError(error: unknown): boolean {
++        return (error instanceof DOMException && error.name === 'AbortError')
++            || (error instanceof Error && /cancel(?:led|ed)|canceled/i.test(error.message));
+     }
+ 
+     public async LoadFile(options?: OpenFilePickerOptions): Promise<Blob | undefined> {
+@@ -16,7 +20,10 @@ export class InteractiveFileContentProvider {
+         await stream.close();
+     }
+ 
+-    public async PickDirectory(startIn: WellKnownDirectory | FileSystemHandle): Promise<FileSystemDirectoryHandle> {
+-        return window.showDirectoryPicker({ startIn });
++    public async PickDirectory(startIn: WellKnownDirectory | FileSystemHandle | MediaDirectoryHandle): Promise<MediaDirectoryHandle> {
++        if(IsAndroidRuntime()) {
++            return AndroidDirectoryHandle.Pick();
++        }
++        return window.showDirectoryPicker({ startIn: startIn instanceof AndroidDirectoryHandle ? 'documents' : startIn });
+     }
+ }
+\ No newline at end of file
+diff --git a/web/src/engine/SettingsManager.ts b/web/src/engine/SettingsManager.ts
+index c00f66c..51bbf27 100644
+--- a/web/src/engine/SettingsManager.ts
++++ b/web/src/engine/SettingsManager.ts
+@@ -3,9 +3,13 @@ import { type StorageController, Store } from './StorageController';
+ import { Observable } from './Observable';
+ import { Scope } from './SettingsGlobal';
+ import { Exception } from './Error';
++import { AndroidDirectoryHandle, type AndroidDirectoryDescriptor } from './platform/browser/AndroidDirectoryHandle';
+ 
+ //const secret = 'E8463362D9B817D3956F054D01093EC6'; // MD5('simple.encryption.key.for.secret.settings')
+ 
++export type MediaDirectoryHandle = FileSystemDirectoryHandle | AndroidDirectoryHandle;
++type SerializedDirectoryHandle = AndroidDirectoryDescriptor;
++
+ function Encrypt(decrypted: string) {
+     // TODO: Use some real encryption 😉
+     return btoa(decrypted);
+@@ -16,7 +20,7 @@ function Decrypt(encrypted: string) {
+     return atob(encrypted);
+ }
+ 
+-export type IValue = string | boolean | number | FileSystemDirectoryHandle;
++export type IValue = string | boolean | number | FileSystemDirectoryHandle | AndroidDirectoryHandle | SerializedDirectoryHandle;
+ 
+ class Setting<T extends IValue> extends Observable<T> {
+ 
+@@ -147,12 +151,24 @@ export class Numeric extends Setting<number> {
+     }
+ }
+ 
+-export class Directory extends Setting<FileSystemDirectoryHandle> {
++export class Directory extends Setting<MediaDirectoryHandle> {
+ 
+-    constructor(id: string, label: keyof IResource, description: keyof IResource, initial: FileSystemDirectoryHandle) {
++    constructor(id: string, label: keyof IResource, description: keyof IResource, initial: MediaDirectoryHandle) {
+         super(id, label, description, initial);
+     }
+ 
++    public override Deserialize(serialized: IValue): void {
++        if(typeof serialized === 'object' && serialized !== null && '__scanterangaAndroidDirectory' in serialized) {
++            this.Value = AndroidDirectoryHandle.FromDescriptor(serialized as SerializedDirectoryHandle);
++            return;
++        }
++        super.Deserialize(serialized);
++    }
++
++    public override Serialize(): IValue {
++        return this.Value instanceof AndroidDirectoryHandle ? this.Value.ToDescriptor() : this.Value;
++    }
++
+     /**
+      * Check if the directory is accessible and optionally tries to elevate permissions (user prompt).
+      * This method must be invoked through user interaction (e.g., click event).
+diff --git a/web/src/engine/SettingsManager_test.ts b/web/src/engine/SettingsManager_test.ts
+index 7c83e82..ebcfd0f 100644
+--- a/web/src/engine/SettingsManager_test.ts
++++ b/web/src/engine/SettingsManager_test.ts
+@@ -4,6 +4,7 @@ import { LocaleID, type EngineResourceKey } from '../i18n/ILocale';
+ import { Check, Text, Secret, Numeric, Choice, SettingsManager, Directory, type ISettings } from './SettingsManager';
+ import { type StorageController, Store } from './StorageController';
+ import { Key } from './SettingsGlobal';
++import { AndroidDirectoryHandle } from './platform/browser/AndroidDirectoryHandle';
+ 
+ /* eslint-disable-next-line no-restricted-properties */ //=> This test is supposed to run in NodeJS environment where Buffer is available
+ global.atob = (encoded: string) => Buffer.from(encoded, 'base64').toString('utf-8');
+@@ -142,6 +143,25 @@ describe('Settings', () => {
+                 fixture.StorageMock.SavePersistent.mockClear();
+             }
+         });
++
++        describe('Directory', () => {
++
++            it('Should restore and serialize a persisted Android directory selection', () => {
++                const descriptor = {
++                    __scanterangaAndroidDirectory: true as const,
++                    kind: 'directory' as const,
++                    name: 'Downloads',
++                    uri: 'content://com.android.externalstorage.documents/tree/primary%3ADownload',
++                };
++                const setting = new Directory('[ID]:Path', '[RES]:Label' as EngineResourceKey, '[RES]:Description' as EngineResourceKey, null);
++
++                setting.Deserialize(descriptor);
++
++                expect(setting.Value).toBeInstanceOf(AndroidDirectoryHandle);
++                expect(setting.Value.name).toBe('Downloads');
++                expect(setting.Serialize()).toEqual(descriptor);
++            });
++        });
+     });
+ 
+     describe('Get', () => {
+diff --git a/web/src/engine/exporters/ComicBookArchiveExporter.ts b/web/src/engine/exporters/ComicBookArchiveExporter.ts
+index 39a2a30..f9802a1 100644
+--- a/web/src/engine/exporters/ComicBookArchiveExporter.ts
++++ b/web/src/engine/exporters/ComicBookArchiveExporter.ts
+@@ -1,6 +1,7 @@
+ import JSZip from 'jszip';
+ import { MangaExporter } from './MangaExporter';
+ import { SanitizeFileName } from '../StorageController';
++import type { MediaDirectoryHandle } from '../SettingsManager';
+ 
+ export class ComicBookArchiveExporter extends MangaExporter {
+ 
+@@ -21,7 +22,7 @@ export class ComicBookArchiveExporter extends MangaExporter {
+         return this.xmlSerializer.serializeToString(xml);
+     }
+ 
+-    public override async Export(sourceFileList: Map<number, string>, targetDirectory: FileSystemDirectoryHandle, chapterTitle: string, mangaTitle?: string): Promise<void> {
++    public override async Export(sourceFileList: Map<number, string>, targetDirectory: MediaDirectoryHandle, chapterTitle: string, mangaTitle?: string): Promise<void> {
+         const zip = new JSZip();
+         const digits = sourceFileList.size.toString().length;
+ 
+diff --git a/web/src/engine/exporters/ElectronicPublicationExporter.ts b/web/src/engine/exporters/ElectronicPublicationExporter.ts
+index d28a614..cb2b48b 100644
+--- a/web/src/engine/exporters/ElectronicPublicationExporter.ts
++++ b/web/src/engine/exporters/ElectronicPublicationExporter.ts
+@@ -1,6 +1,7 @@
+ import JSZip from 'jszip';
+ import { MangaExporter } from './MangaExporter';
+ import { SanitizeFileName } from '../StorageController';
++import type { MediaDirectoryHandle } from '../SettingsManager';
+ 
+ export class ElectronicPublicationExporter extends MangaExporter {
+ 
+@@ -178,7 +179,7 @@ export class ElectronicPublicationExporter extends MangaExporter {
+         */
+     }
+ 
+-    public override async Export(sourceFileList: Map<number, string>, targetDirectory: FileSystemDirectoryHandle, chapterTitle: string, _mangaTitle?: string): Promise<void> {
++    public override async Export(sourceFileList: Map<number, string>, targetDirectory: MediaDirectoryHandle, chapterTitle: string, _mangaTitle?: string): Promise<void> {
+ 
+         const zip = new JSZip();
+         // FIXME: Cannot be extracted on MacOS when name is missing an file extension
+diff --git a/web/src/engine/exporters/ImageDirectoryExporter.ts b/web/src/engine/exporters/ImageDirectoryExporter.ts
+index 6420bec..3f8d0c1 100644
+--- a/web/src/engine/exporters/ImageDirectoryExporter.ts
++++ b/web/src/engine/exporters/ImageDirectoryExporter.ts
+@@ -1,10 +1,11 @@
+ import { MangaExporter } from './MangaExporter';
+ import { SanitizeFileName } from '../StorageController';
+ import { TaskPool, Priority } from '../taskpool/TaskPool';
++import type { MediaDirectoryHandle } from '../SettingsManager';
+ 
+ export class ImageDirectoryExporter extends MangaExporter {
+ 
+-    public override async Export(sourceFileList: Map<number, string>, targetDirectory: FileSystemDirectoryHandle, chapterTitle: string, _mangaTitle?: string): Promise<void> {
++    public override async Export(sourceFileList: Map<number, string>, targetDirectory: MediaDirectoryHandle, chapterTitle: string, _mangaTitle?: string): Promise<void> {
+         const taskPool = new TaskPool(8);
+         const digits = sourceFileList.size.toString().length;
+         const directory = await targetDirectory.getDirectoryHandle(SanitizeFileName(chapterTitle), { create: true });
+diff --git a/web/src/engine/exporters/MangaExporter.ts b/web/src/engine/exporters/MangaExporter.ts
+index 86abd87..91fae66 100644
+--- a/web/src/engine/exporters/MangaExporter.ts
++++ b/web/src/engine/exporters/MangaExporter.ts
+@@ -11,6 +11,8 @@ const mimeFileExtension = {
+     'image/bmp': '.bmp',
+ };
+ 
++import type { MediaDirectoryHandle } from '../SettingsManager';
++
+ export abstract class MangaExporter {
+ 
+     constructor(private readonly storageController: StorageController) {}
+@@ -22,5 +24,5 @@ export abstract class MangaExporter {
+         return { name, data };
+     }
+ 
+-    public abstract Export(sourceFileList: Map<number, string>, targetDirectory: FileSystemDirectoryHandle, chapterTitle: string, mangaTitle?: string): Promise<void>;
++    public abstract Export(sourceFileList: Map<number, string>, targetDirectory: MediaDirectoryHandle, chapterTitle: string, mangaTitle?: string): Promise<void>;
+ }
+\ No newline at end of file
+diff --git a/web/src/engine/exporters/PortableDocumentFormatExporter.ts b/web/src/engine/exporters/PortableDocumentFormatExporter.ts
+index 697c4e6..cb1e1f9 100644
+--- a/web/src/engine/exporters/PortableDocumentFormatExporter.ts
++++ b/web/src/engine/exporters/PortableDocumentFormatExporter.ts
+@@ -3,6 +3,7 @@ import { MangaExporter } from './MangaExporter';
+ import { SanitizeFileName } from '../StorageController';
+ import { Priority, TaskPool } from '../taskpool/TaskPool';
+ import { ConvertBitmap } from '../transformers/ImageConverter';
++import type { MediaDirectoryHandle } from '../SettingsManager';
+ 
+ const pdfImageFormats = [ 'image/png', 'image/jpeg' ];
+ const pageWidth = 2400; // (W)QUXGA - Portrait
+@@ -29,7 +30,7 @@ export class PortableDocumentFormatExporter extends MangaExporter {
+         return Promise.all(promises);
+     }
+ 
+-    public override async Export(sourceFileList: Map<number, string>, targetDirectory: FileSystemDirectoryHandle, chapterTitle: string, _mangaTitle?: string): Promise<void> {
++    public override async Export(sourceFileList: Map<number, string>, targetDirectory: MediaDirectoryHandle, chapterTitle: string, _mangaTitle?: string): Promise<void> {
+         const file = await targetDirectory.getFileHandle(SanitizeFileName(chapterTitle + '.pdf'), { create: true });
+         const stream = await file.createWritable();
+         const pdf = new PDFDocument({
 diff --git a/web/src/engine/platform/AppWindow.ts b/web/src/engine/platform/AppWindow.ts
 index 4557f05..66a1abc 100644
 --- a/web/src/engine/platform/AppWindow.ts
@@ -61,6 +286,32 @@ index 2122538..8535b0a 100644
 +        .Configure(Runtime.Chrome, () => new BrowserFetchProvider())
          .Create();
      instance.Initialize(featureFlags);
+ }
+diff --git a/web/src/engine/platform/FetchProviderCommon.ts b/web/src/engine/platform/FetchProviderCommon.ts
+index 5fa916f..c2ca709 100644
+--- a/web/src/engine/platform/FetchProviderCommon.ts
++++ b/web/src/engine/platform/FetchProviderCommon.ts
+@@ -19,7 +19,7 @@ export abstract class FetchProvider {
+ 
+     private featureFlags: FeatureFlags;
+ 
+-    private async ValidateResponse(response: Response): Promise<void> {
++    protected async ValidateResponse(response: Response): Promise<void> {
+         if (/challenge/i.test(response.headers.get('CF-Mitigated'))) {
+             throw new Exception(R.FetchProvider_Fetch_CloudFlareChallenge, response.url);
+         }
+@@ -606,7 +606,11 @@ export abstract class FetchProvider {
+             });
+ 
+             invocations.push({ name: 'Open', info: `Request URL: ${request.url}` });
+-            win.Open(request, this.featureFlags.VerboseFetchWindow.Value, preload);
++            win.Open(request, this.featureFlags.VerboseFetchWindow.Value, preload).catch(async error => {
++                ClearTimeout(await cancellation);
++                await destroy();
++                reject(error);
++            });
+         });
+     }
  }
 diff --git a/web/src/engine/platform/RemoteBrowserWindow.ts b/web/src/engine/platform/RemoteBrowserWindow.ts
 index f605d70..1801987 100644
@@ -165,14 +416,155 @@ index db326f4..e10e1f5 100644
          .Create();
  }
 \ No newline at end of file
+diff --git a/web/src/engine/platform/browser/AndroidDirectoryHandle.ts b/web/src/engine/platform/browser/AndroidDirectoryHandle.ts
+new file mode 100644
+index 0000000..5d68456
+--- /dev/null
++++ b/web/src/engine/platform/browser/AndroidDirectoryHandle.ts
+@@ -0,0 +1,134 @@
++import { Capacitor, registerPlugin } from '@capacitor/core';
++
++type AndroidStoragePlugin = {
++    pickDirectory(): Promise<{ uri: string, name: string }>;
++    createFile(options: { uri: string, path: string }): Promise<{ id: string }>;
++    writeFileChunk(options: { id: string, data: string }): Promise<void>;
++    closeFile(options: { id: string }): Promise<void>;
++    abortFile(options: { id: string }): Promise<void>;
++};
++
++const AndroidStorage = registerPlugin<AndroidStoragePlugin>('AndroidStorage');
++
++export type AndroidDirectoryDescriptor = {
++    __scanterangaAndroidDirectory: true;
++    kind: 'directory';
++    name: string;
++    uri: string;
++}
++
++function ToBytes(data: unknown): Uint8Array {
++    if(typeof data === 'string') {
++        return new TextEncoder().encode(data);
++    }
++    if(data instanceof ArrayBuffer) {
++        return new Uint8Array(data);
++    }
++    if(ArrayBuffer.isView(data)) {
++        return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
++    }
++    throw new TypeError('Unsupported data type for Android file output.');
++}
++
++function ToBase64(bytes: Uint8Array): string {
++    let binary = '';
++    const chunkSize = 0x8000;
++    for(let offset = 0; offset < bytes.length; offset += chunkSize) {
++        binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
++    }
++    return btoa(binary);
++}
++
++async function WriteBytes(id: string, bytes: Uint8Array): Promise<void> {
++    const chunkSize = 256 * 1024;
++    for(let offset = 0; offset < bytes.length; offset += chunkSize) {
++        await AndroidStorage.writeFileChunk({
++            id,
++            data: ToBase64(bytes.subarray(offset, offset + chunkSize)),
++        });
++    }
++}
++
++class AndroidWritableFileHandle {
++    public readonly kind = 'file';
++
++    constructor(public readonly name: string, private readonly uri: string, private readonly path: string) {}
++
++    public async createWritable(_options?: FileSystemCreateWritableOptions): Promise<FileSystemWritableFileStream> {
++        let id: string | undefined;
++        const writable = new WritableStream({
++            start: async () => {
++                ({ id } = await AndroidStorage.createFile({ uri: this.uri, path: this.path }));
++            },
++            write: async data => {
++                if(!id) throw new Error('Android output stream is not initialized.');
++                if(data instanceof Blob) {
++                    const reader = data.stream().getReader();
++                    while(true) {
++                        const { done, value } = await reader.read();
++                        if(done) break;
++                        await WriteBytes(id, value);
++                    }
++                } else {
++                    await WriteBytes(id, ToBytes(data));
++                }
++            },
++            close: async () => {
++                if(id) await AndroidStorage.closeFile({ id });
++            },
++            abort: async () => {
++                if(id) await AndroidStorage.abortFile({ id });
++            },
++        });
++        const writer = writable.getWriter();
++        return {
++            write: (data: FileSystemWriteChunkType) => writer.write(data),
++            close: () => writer.close(),
++            abort: (reason?: unknown) => writer.abort(reason),
++        } as FileSystemWritableFileStream;
++    }
++}
++
++export class AndroidDirectoryHandle {
++    public readonly kind = 'directory';
++
++    constructor(public readonly name: string, public readonly uri: string, private readonly path = '') {}
++
++    public static async Pick(): Promise<AndroidDirectoryHandle> {
++        const { uri, name } = await AndroidStorage.pickDirectory();
++        return new AndroidDirectoryHandle(name, uri);
++    }
++
++    public static FromDescriptor(value: AndroidDirectoryDescriptor): AndroidDirectoryHandle {
++        return new AndroidDirectoryHandle(value.name, value.uri);
++    }
++
++    public ToDescriptor(): AndroidDirectoryDescriptor {
++        return {
++            __scanterangaAndroidDirectory: true,
++            kind: this.kind,
++            name: this.name,
++            uri: this.uri,
++        };
++    }
++
++    public async queryPermission(_descriptor?: FileSystemHandlePermissionDescriptor): Promise<PermissionState> {
++        return 'granted';
++    }
++
++    public async requestPermission(_descriptor?: FileSystemHandlePermissionDescriptor): Promise<PermissionState> {
++        return 'granted';
++    }
++
++    public async getDirectoryHandle(name: string, _options?: FileSystemGetDirectoryOptions): Promise<AndroidDirectoryHandle> {
++        return new AndroidDirectoryHandle(name, this.uri, [this.path, name].filter(Boolean).join('/'));
++    }
++
++    public async getFileHandle(name: string, _options?: FileSystemGetFileOptions): Promise<AndroidWritableFileHandle> {
++        return new AndroidWritableFileHandle(name, this.uri, [this.path, name].filter(Boolean).join('/'));
++    }
++}
++
++export function IsAndroidRuntime(): boolean {
++    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
++}
 diff --git a/web/src/engine/platform/browser/FetchProvider.ts b/web/src/engine/platform/browser/FetchProvider.ts
 new file mode 100644
-index 0000000..e7fc470
+index 0000000..ee1ba5c
 --- /dev/null
 +++ b/web/src/engine/platform/browser/FetchProvider.ts
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,76 @@
++import { Capacitor, CapacitorHttp } from '@capacitor/core';
 +import { FetchProvider } from '../FetchProviderCommon';
-+import { FetchConcealedRequest } from '../FetchConcealedRequest';
++import { FetchApiSupportedPrefix, FetchConcealedRequest } from '../FetchConcealedRequest';
 +import type { FeatureFlags } from '../../FeatureFlags';
 +
 +export default class BrowserFetchProvider extends FetchProvider {
@@ -185,6 +577,107 @@ index 0000000..e7fc470
 +    }
 +
 +    public async Fetch(request: Request): Promise<Response> {
++        const url = new URL(request.url);
++        if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
++            && /^https?:$/.test(url.protocol) && url.origin !== globalThis.location.origin) {
++            return this.FetchAndroid(request as FetchConcealedRequest);
++        }
 +        return this.FetchConcealed(request as FetchConcealedRequest, []);
 +    }
++
++    private async FetchAndroid(request: FetchConcealedRequest): Promise<Response> {
++        const headers: Record<string, string> = {};
++        if (request.credentials === 'omit') {
++            request.headers.delete(`${FetchApiSupportedPrefix}Cookie`);
++            request.headers.delete('Authorization');
++        }
++        request.headers.forEach((value, name) => {
++            const headerName = name.toLowerCase().startsWith(FetchApiSupportedPrefix.toLowerCase())
++                ? name.slice(FetchApiSupportedPrefix.length)
++                : name;
++            if (!['host', 'content-length', 'connection'].includes(headerName.toLowerCase())) {
++                headers[headerName] = value;
++            }
++        });
++
++        const method = request.method.toUpperCase();
++        let data: string | undefined;
++        if (method !== 'GET' && method !== 'HEAD' && request.body) {
++            const contentType = request.headers.get('Content-Type') ?? '';
++            if (contentType && !/^(application\/(json|x-www-form-urlencoded)|text\/|application\/graphql)/i.test(contentType)) {
++                throw new TypeError(`Android HTTP requests do not support this request body type: ${contentType}`);
++            }
++            data = await request.clone().text();
++        }
++
++        const response = await CapacitorHttp.request({
++            url: request.url,
++            method,
++            headers,
++            data,
++            responseType: 'arraybuffer',
++        });
++        const responseHeaders = new Headers(response.headers);
++        let body: BodyInit | null = null;
++        if (method !== 'HEAD' && ![204, 205, 304].includes(response.status) && response.data != null) {
++            if (typeof response.data === 'string') {
++                body = Uint8Array.from(atob(response.data), character => character.charCodeAt(0));
++            } else if (response.data instanceof ArrayBuffer) {
++                body = response.data;
++            } else {
++                body = JSON.stringify(response.data);
++            }
++        }
++        const result = new Response(body, {
++            status: response.status,
++            statusText: '',
++            headers: responseHeaders,
++        });
++        Object.defineProperty(result, 'url', { value: response.url || request.url });
++        await this.ValidateResponse(result);
++        return result;
++    }
 +}
+diff --git a/web/src/frontend/classic/components/settings/InputDirectory.svelte b/web/src/frontend/classic/components/settings/InputDirectory.svelte
+index 9bf7f07..c7d505e 100644
+--- a/web/src/frontend/classic/components/settings/InputDirectory.svelte
++++ b/web/src/frontend/classic/components/settings/InputDirectory.svelte
+@@ -1,12 +1,14 @@
+ <script lang="ts">
+     import { onMount, onDestroy } from 'svelte';
+     import { TextInput } from 'carbon-components-svelte';
+-    import type { Directory } from '../../../../engine/SettingsManager';
++    import type { Directory, MediaDirectoryHandle } from '../../../../engine/SettingsManager';
++    import { InteractiveFileContentProvider } from '../../../../engine/InteractiveFileContentProvider';
+     import { GlobalSettings } from '../../stores/Settings.svelte';
+     import SettingItem from './SettingItem.svelte';
+ 
+     export let setting: Directory;
+-    let value: FileSystemDirectoryHandle = setting.Value;
++    let value: MediaDirectoryHandle | null = setting.Value;
++    const fileContentProvider = new InteractiveFileContentProvider();
+ 
+     onMount(() => {
+         setting.Subscribe(OnValueChanged);
+@@ -15,16 +17,15 @@
+         setting.Unsubscribe(OnValueChanged);
+     });
+ 
+-    function OnValueChanged(newValue: FileSystemDirectoryHandle) {
++    function OnValueChanged(newValue: MediaDirectoryHandle) {
+         value = newValue;
+     }
+ 
+     async function SelectFolder() {
+-        const directory = await window['showDirectoryPicker']({
+-            startIn: value ?? 'documents',
+-        });
+-        if (directory) {
+-            setting.Value = directory;
++        try {
++            setting.Value = await fileContentProvider.PickDirectory(value ?? 'documents');
++        } catch(error) {
++            if(!fileContentProvider.IsAbortError(error)) throw error;
+         }
+     }
+ </script>
